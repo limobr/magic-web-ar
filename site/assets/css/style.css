@@ -102,3 +102,5 @@ video.plain { width: 100%; border-radius: 14px; border: 3px solid var(--ink); ba
 .help ul { margin: 6px 0; padding-left: 1.2em; }
 .help .btn { min-height: 40px; margin-top: 6px; }
 #diag { position: fixed; left: 6px; right: 6px; top: 6px; z-index: 30; margin: 0; padding: 8px; font: 11px/1.35 ui-monospace, monospace; color: #0f0; background: rgba(0,0,0,.75); border-radius: 8px; white-space: pre-wrap; word-break: break-all; pointer-events: none; }
+/* Belt and braces: never show A-Frame's VR/AR enter buttons */
+.a-enter-vr, .a-enter-ar, .a-enter-vr-button, .a-enter-ar-button { display: none !important; }

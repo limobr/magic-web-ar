@@ -33,6 +33,7 @@ Shows that the technology works, using an original story and none of her IP.
 - [x] Image target compiled for MindAR (`target.mind`)
 - [x] WebAR site: landing page, AR viewer, "just watch" fallback, printable page
 - [x] Automated test: a simulated camera pointed at a tilted page → page recognised and video plays, with no console errors
+- [x] Talking Photo mode (`face.html`): any photo with a face is learned on the spot and talks with the phone's voice
 - [ ] **Deploy the demo** to a free host (see `README.md`) and test on a real iPhone and a real Android phone
 - [ ] Record a 30-second screen capture of it working on a phone, for the pitch
 

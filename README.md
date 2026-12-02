@@ -12,6 +12,15 @@ A working WebAR demo. Point a phone at the storybook page, and the illustration 
 
 To test on your own computer: run `python3 -m http.server -d site 8000` and open `http://localhost:8000`. Localhost counts as secure, so the webcam works.
 
+## Talking Photo mode (`face.html`)
+
+Point the camera at **any photo or drawing with a face**. When the face is steady, the phone takes a snapshot ("Learning this picture…"), maps 68 face points, and animates the mouth, jaw, eyelids and eyebrows over the real photo. The edges are feathered so it blends in. The phone's built-in voice reads whatever text you type on the start screen, with captions, and the mouth moves along with it. Everything runs on the phone: no upload, no server, no account.
+
+- Works best with a clear, front-facing face filling about a quarter of the screen, in good light.
+- Voices come from the phone itself (Android: Google voices; iPhone: Siri voices), so they vary by device. If a phone has no voice installed, the face still "talks" silently, with captions.
+- Add `?debug=1` to see what the face finder is doing.
+- Only use it on pictures you have permission to animate.
+
 ## Folders
 
 - `site/`: the website to deploy (see `ROADMAP.md` → Project structure)

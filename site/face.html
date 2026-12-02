@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Talking Photo | Magic Pages demo</title>
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/talking-photo.css">
+  <script src="assets/vendor/face-api.js"></script>
+  <script src="assets/vendor/delaunator.min.js"></script>
+</head>
+<body class="ar tp">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="gl"></canvas>
+  <div id="faceBox" hidden></div>
+
+  <!-- Start -->
+  <div class="overlay" id="start">
+    <div class="card">
+      <p class="eyebrow">✨ Magic Pages · Talking Photo</p>
+      <h1 style="font-size:1.8rem">Make a photo talk</h1>
+      <p>Point your camera at any photo or drawing of a face. The phone learns the picture, and then the picture talks.</p>
+      <label class="field">What should the picture say?
+        <textarea id="script" rows="5"></textarea>
+      </label>
+      <label class="field">Voice
+        <select id="voice"><option value="">Phone's default voice</option></select>
+      </label>
+      <button class="btn" id="startBtn" type="button">✨ Start camera</button>
+      <a class="btn secondary" href="index.html">← Back</a>
+      <p class="small">Everything happens on this phone. The camera picture is never uploaded or saved.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="loading" hidden>
+    <div class="card"><div class="spinner"></div><p id="loadingMsg">Getting ready…</p></div>
+  </div>
+
+  <div class="overlay" id="error" hidden>
+    <div class="card">
+      <h1 style="font-size:1.6rem">Something went wrong</h1>
+      <p id="errMsg"></p>
+      <button class="btn" onclick="location.reload()">Try again</button>
+    </div>
+  </div>
+
+  <!-- Status chip (scanning / learning / hold steady) -->
+  <div class="chip" id="chip" hidden></div>
+  <div class="learnFlash" id="flash"></div>
+
+  <!-- Captions -->
+  <div class="caption" id="caption" hidden></div>
+
+  <div class="hud" id="hud" hidden>
+    <a href="index.html">✕ Close</a>
+    <button id="againBtn" type="button" disabled>↺ Again</button>
+    <button id="newBtn" type="button">📷 New photo</button>
+  </div>
+
+  <script src="assets/js/talking-photo.js"></script>
+</body>
+</html>

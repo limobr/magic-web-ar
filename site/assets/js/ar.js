@@ -79,7 +79,7 @@
       <a-scene
         mindar-image="imageTargetSrc: ${story.target}; uiScanning: #scanning; uiLoading: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001"
         color-space="sRGB" renderer="colorManagement: true; physicallyCorrectLights: false"
-        vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" loading-screen="enabled: false">
+        vr-mode-ui="enabled: false" xr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" loading-screen="enabled: false">
         <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
         <a-entity id="target" mindar-image-target="targetIndex: 0">
           <a-video src="#storyVideo" width="1" height="${h}" position="0 0 0"></a-video>
