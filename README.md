@@ -17,6 +17,8 @@ To test on your own computer: run `python3 -m http.server -d site 8000` and open
 Point the camera at **any photo or drawing with a face**. When the face is steady, the phone takes a snapshot ("Learning this picture…"), maps 68 face points, and animates the mouth, jaw, eyelids and eyebrows over the real photo. The edges are feathered so it blends in. The phone's built-in voice reads whatever text you type on the start screen, with captions, and the mouth moves along with it. Everything runs on the phone: no upload, no server, no account.
 
 - Works best with a clear, front-facing face filling about a quarter of the screen, in good light.
+- **Voice matching:** in *Auto* mode the face reader estimates whether the face looks like a man, a woman or a child and picks a matching voice. If the phone has no voice of that kind, it shifts the pitch instead. The estimate can be wrong (especially for drawings), so you can choose the voice yourself on the start screen. The estimate is only used to pick the voice; it isn't shown or stored.
+- **Mouth shapes:** the mouth follows the letters being spoken ("ee" spreads, "oo" puckers, m/b/p close the lips), and the jaw hinges near the ears so the chin drops naturally.
 - Voices come from the phone itself (Android: Google voices; iPhone: Siri voices), so they vary by device. If a phone has no voice installed, the face still "talks" silently, with captions.
 - Add `?debug=1` to see what the face finder is doing.
 - Only use it on pictures you have permission to animate.

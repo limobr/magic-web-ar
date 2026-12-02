@@ -27,7 +27,7 @@ try:
             if st == "talking": break
             time.sleep(0.3)
         mx = 0; best = 0
-        for i in range(40):
+        for i in range(60):
             o = pg.evaluate("() => window.__tp.anim.open")
             if o > mx:
                 mx = o; pg.screenshot(path=f"{shots}/f3-open.png")

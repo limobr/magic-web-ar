@@ -28,7 +28,12 @@
   let model = null;      // learned face: snapshot, points, triangles, etc.
   let track = { target: null, cur: null, lastSeen: 0, fade: 0 };
   let stableSince = 0, lastBox = null;
-  const anim = { baseEnv: 0, open: 0, blink: 0, smile: 0, brow: 0, env: 0, speaking: false, nextBlink: 0, blinkT: -1 };
+  const anim = {
+    // mouth shape (all 0..1): jaw = how far the jaw drops, wide = "ee" spread, round = "oo" pucker, press = lips together (m/b/p)
+    jaw: 0, wide: 0, round: 0, press: 0, open: 0,
+    blink: 0, smile: 0, brow: 0, speaking: false, nextBlink: 0, blinkT: -1,
+    line: "", cursorChar: 0, cursorTime: 0, wordEnd: 1e9, boundaries: false,
+  };
   const stats = { det: 0, detMs: 0, errors: [] };
 
   $("script").value = DEFAULT_SCRIPT;
@@ -37,26 +42,71 @@
 
   // ---------------------------------------------------------------- voices
   const synth = window.speechSynthesis;
-  function pickDefaultVoice(list) {
-    const lang = (navigator.language || "en").slice(0, 2);
+  // Browsers don't say whether a voice is male or female, so we guess from well-known voice names.
+  const FEMALE = /female|woman|girl|zira|samantha|karen|moira|tessa|serena|susan|hazel|heera|aria|jenny|emma|\bava\b|allison|victoria|fiona|kate|veena|ivy|joanna|salli|kendra|kimberly|\bamy\b|libby|sonia|natasha|catherine|nicky|martha|zoe|google us english$|google uk english female|swara|kalpana/i;
+  const MALE = /\bmale\b|\bman\b|\bboy\b|david|mark|daniel|alex\b|fred|rishi|\bguy\b|ryan|george|james|aaron|arthur|gordon|oliver|thomas|\blee\b|christopher|eric|matthew|brian|joey|justin|russell|ravi|hemant|google uk english male/i;
+  function voiceGender(v) {
+    if (!v) return null;
+    if (FEMALE.test(v.name)) return "female";   // test female first ("female" contains "male")
+    if (MALE.test(v.name)) return "male";
+    return null;
+  }
+  function langPool(list) {
+    const lang = (navigator.language || "en").slice(0, 2).toLowerCase();
     const same = list.filter((v) => v.lang && v.lang.toLowerCase().startsWith(lang));
-    const pool = same.length ? same : list.filter((v) => v.lang && v.lang.startsWith("en"));
+    return same.length ? same : list.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
+  }
+  function pickDefaultVoice(list) {
+    const pool = langPool(list);
     return pool.find((v) => /google|samantha|daniel|karen|serena|natural/i.test(v.name)) || pool.find((v) => v.default) || pool[0] || null;
+  }
+  function pickVoiceFor(list, gender) {
+    const pool = langPool(list);
+    const local = (v) => (v.localService ? 0 : 1);
+    const match = pool.filter((v) => voiceGender(v) === gender).sort((a, b) => local(a) - local(b));
+    return match[0] || pickDefaultVoice(list);
   }
   function loadVoices() {
     if (!synth) return;
     const list = synth.getVoices();
     const sel = $("voice");
-    if (!list.length || sel.options.length > 1) return;
-    const def = pickDefaultVoice(list);
-    list.forEach((v) => {
+    if (!list.length || sel.querySelector("optgroup")) return;
+    const g = document.createElement("optgroup");
+    g.label = "Or choose a specific voice";
+    langPool(list).concat(list.filter((v) => !langPool(list).includes(v))).forEach((v) => {
       const o = document.createElement("option");
-      o.value = v.name; o.textContent = v.name + " (" + v.lang + ")";
-      if (def && v.name === def.name) o.selected = true;
-      sel.appendChild(o);
+      const gen = voiceGender(v);
+      o.value = "name:" + v.name;
+      o.textContent = v.name + " (" + v.lang + ")" + (gen ? " · " + gen : "");
+      g.appendChild(o);
     });
+    sel.appendChild(g);
   }
   if (synth) { loadVoices(); synth.addEventListener && synth.addEventListener("voiceschanged", loadVoices); }
+
+  // Decide voice + pitch. In "auto" mode we use the gender/age the face reader estimated.
+  function voicePlan() {
+    const list = synth ? synth.getVoices() : [];
+    const choice = $("voice").value || "auto";
+    let want = null, child = false;
+    if (choice === "auto" && model && model.who) {
+      const w = model.who;
+      child = w.age < 11;
+      if (w.prob >= 0.6) want = w.gender;
+    } else if (choice === "female" || choice === "male") want = choice;
+    else if (choice === "child") child = true;
+    let voice = null;
+    if (choice.startsWith("name:")) voice = list.find((v) => "name:" + v.name === choice) || null;
+    else if (want) voice = pickVoiceFor(list, want);
+    else voice = pickDefaultVoice(list);
+    // pitch: nudge further when we couldn't find a matching voice, so it still sounds right
+    const got = voiceGender(voice);
+    let pitch = 1;
+    if (want === "male") pitch = got === "male" ? 0.95 : 0.72;
+    if (want === "female") pitch = got === "female" ? 1.05 : 1.22;
+    if (child) pitch = 1.45;
+    return { voice, pitch, rate: child ? 1.0 : 0.95, want, child };
+  }
 
   // ---------------------------------------------------------------- UI helpers
   function overlay(id) { ["start", "loading", "error"].forEach((o) => ($(o).hidden = o !== id)); }
@@ -94,6 +144,7 @@
       await faceapi.tf.ready();
       await faceapi.nets.tinyFaceDetector.loadFromUri(MODELS);
       await faceapi.nets.faceLandmark68Net.loadFromUri(MODELS);
+      await faceapi.nets.ageGenderNet.loadFromUri(MODELS);
       detector = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.35 });
       trackerOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 });
       initGL();
@@ -203,6 +254,12 @@
     if (!best) { $("faceBox").classList.remove("learning"); startScanning(); return; }
     model = buildModel(best.snap, best.r.landmarks.positions.map((p) => [p.x, p.y]));
     uploadTexture(best.snap);
+    // read the face to choose a fitting voice (only used to pick the voice; never stored or shown)
+    chip("🎙 Finding the right voice…", true);
+    try {
+      const ag = await faceapi.detectSingleFace(best.snap, detector).withFaceLandmarks().withAgeAndGender();
+      if (ag) model.who = { gender: ag.gender, prob: ag.genderProbability, age: ag.age };
+    } catch (e) { stats.errors.push("age/gender: " + e.message); }
     // keep the "processing" moment visible for a beat, like the app is thinking
     const wait = 1600 - (performance.now() - t0);
     if (wait > 0) await sleep(wait);
@@ -267,8 +324,24 @@
     tri.forEach((p, i) => { flat[2 * i] = p[0] + ((i * 7) % 3) * 1e-3; flat[2 * i + 1] = p[1]; });
     const d = new Delaunator(flat);
     const model = { snap, lm, pts, u, v, faceH, mouthW, center, a, b, tris: null, n: pts.length };
+    // jaw hinge = level of the jaw points beside the ears; chin = landmark 8
+    const mouthC = mul(add(pts[48], pts[54]), 0.5);
+    const yOf = (p) => dot(sub(p, mouthC), v);
+    const yh = (yOf(lm[1]) + yOf(lm[15])) / 2, yc = yOf(lm[8]);
+    model.lx = pts.map((p) => dot(sub(p, mouthC), u));
+    model.isLowerLip = pts.map((_, i) => (i >= 55 && i <= 59) || (i >= 65 && i <= 67));
+    model.jawW = pts.map((p, i) => {
+      if (i >= 68) return 0;                                  // the rings never move
+      const isJaw = i <= 16, isLower = model.isLowerLip[i], isCorner = [48, 54, 60, 64].includes(i);
+      if (!isJaw && !isLower && !isCorner) return 0;
+      let w = Math.max(0, Math.min(1, (yOf(p) - yh) / (yc - yh)));
+      w = Math.pow(w, 1.3);
+      if (isCorner) w = 0.4;
+      if (isLower) w = Math.max(w, 0.78);
+      return w;
+    });
     // classify triangles: those whose centre lies inside the fully-open mouth are "cavity" (skipped)
-    const open = warp(model, { open: 1, blink: 0, smile: 0, brow: 0 });
+    const open = warp(model, { jaw: 1, blink: 0, smile: 0, brow: 0 });
     const mouthPoly = INNER_MOUTH.map((i) => open[i]);
     const mc = mul(mouthPoly.reduce((s2, p) => add(s2, p), [0, 0]), 1 / mouthPoly.length);
     const mouthCore = mouthPoly.map((p) => add(mc, mul(sub(p, mc), 0.9)));
@@ -284,6 +357,7 @@
       keep.push(A, B, C);
     }
     model.tris = new Uint16Array(keep);
+    model.gap0 = dot(sub(pts[66], pts[62]), v);
     model.rigidSrc = RIGID.map((i) => lm[i]);
     model.colors = sampleColors(snap, lm);
     return model;
@@ -313,36 +387,58 @@
     const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
     const L = lum(skin), Ll = lum(lip);
     const sat = Math.min(1, (Math.max(...skin) - Math.min(...skin)) * 3); // ~0 for black & white photos
-    const dark = Math.max(0.04, Ll * 0.22);
+    const dark = Math.max(0.05, Ll * 0.24);
+    const tint = (k, r) => [k * (1 + r * sat), k * (1 - 0.4 * r * sat), k * (1 - 0.35 * r * sat)];
+    const teeth = [0, 1, 2].map((i) => Math.min(1, (L * 0.9 + 0.06) * (1 - sat * 0.15) + skin[i] * sat * 0.15));
     return {
-      cavity: [dark * (1 + 0.9 * sat), dark * (1 - 0.35 * sat), dark * (1 - 0.35 * sat)],
-      teeth: [0, 1, 2].map((i) => Math.min(1, (L * 0.92 + 0.06) * (1 - sat * 0.15) + skin[i] * sat * 0.15)),
+      cavity: tint(dark, 0.9),
+      deep: tint(dark * 0.55, 0.6),
+      tongue: tint(Math.max(0.1, Ll * 0.5), 1.1),
+      teeth,
+      teethLow: teeth.map((c) => c * 0.8),
     };
   }
 
-  // Move mesh points for the current expression (all in snapshot coordinates)
+  // Move mesh points for the current expression (all in snapshot coordinates).
+  // The jaw hinges near the ears: points move more the further below the hinge they are,
+  // so the chin drops most, the cheeks a little, and nothing above the mouth moves.
   function warp(m, e) {
     const P = m.pts.map((p) => p.slice());
-    const down = m.v, right = m.u;
-    const mv = (i, dx, dy) => { P[i] = add(P[i], add(mul(right, dx), mul(down, dy))); };
-    const dy = e.open * 0.12 * m.faceH;
-    // jaw + lower lip drop
-    const jaw = { 3: 0.1, 4: 0.25, 5: 0.45, 6: 0.65, 7: 0.8, 8: 0.85, 9: 0.8, 10: 0.65, 11: 0.45, 12: 0.25, 13: 0.1 };
-    for (const k in jaw) mv(+k, 0, dy * jaw[k]);
-    [56, 57, 58, 65, 66, 67].forEach((i) => mv(i, 0, dy));
-    [55, 59].forEach((i) => mv(i, 0, dy * 0.8));
-    // inner and outer mouth corners move together (they're almost the same point; moving them apart folds the mesh)
-    [48, 54, 60, 64].forEach((i) => mv(i, 0, dy * 0.38));
-    [50, 51, 52, 61, 62, 63].forEach((i) => mv(i, 0, -dy * 0.08));
-    // corners pull in a little when the mouth opens, out + up when smiling
-    const inPull = e.open * 0.05 * m.mouthW, sx = e.smile * 0.07 * m.mouthW, sy = -e.smile * 0.03 * m.faceH;
-    mv(48, inPull - sx, sy); mv(60, inPull - sx, sy);
-    mv(54, -inPull + sx, sy); mv(64, -inPull + sx, sy);
+    const U = m.u, V = m.v, H = m.faceH, MW = m.mouthW;
+    const mv = (i, dx, dy) => { P[i] = add(P[i], add(mul(U, dx), mul(V, dy))); };
+    const jaw = e.jaw || 0, wide = e.wide || 0, round = e.round || 0, press = e.press || 0, smile = e.smile || 0;
+    const drop = jaw * 0.13 * H;                       // chin travel
+    for (let i = 0; i < 68; i++) {
+      const w = m.jawW[i];
+      if (!w) continue;
+      // lower lip follows the jaw, but stays against the upper lip for m/b/p
+      const lipFactor = m.isLowerLip[i] ? 1 - press * 0.9 : 1;
+      // jaw rotates back as it opens: lower face narrows slightly toward the middle
+      mv(i, -m.lx[i] * 0.06 * jaw * w, drop * w * lipFactor);
+    }
+    // upper lip lifts a touch on open vowels and "ee" (shows the top teeth)
+    const lift = (0.12 * jaw + 0.25 * wide) * 0.022 * H * (1 - press);
+    [49, 50, 51, 52, 53].forEach((i) => mv(i, 0, -lift * 0.6));
+    [61, 62, 63].forEach((i) => mv(i, 0, -lift));
+    // mouth corners: spread for "ee" / smile, pucker in for "oo"
+    const spread = (wide * 0.075 + smile * 0.07 - round * 0.15 - jaw * 0.03) * MW;
+    const up = -(smile * 0.03 + wide * 0.008) * H;
+    [[48, -1], [60, -1], [54, 1], [64, 1]].forEach(([i, side]) => mv(i, side * spread, up));
+    // round lips: the opening narrows from the sides and the lips push out (upper up, lower down)
+    if (round > 0) {
+      [49, 59, 61, 67].forEach((i) => mv(i, -m.lx[i] * 0.28 * round, 0));
+      [53, 55, 63, 65].forEach((i) => mv(i, -m.lx[i] * 0.28 * round, 0));
+      [50, 51, 52].forEach((i) => mv(i, -m.lx[i] * 0.15 * round, -round * 0.012 * H));
+      [56, 57, 58].forEach((i) => mv(i, -m.lx[i] * 0.15 * round, round * 0.012 * H));
+    }
+    // pressed lips (m/b/p): a slight squeeze
+    if (press > 0) [61, 62, 63].forEach((i) => mv(i, 0, press * 0.004 * H));
+    // cheeks hollow slightly as the jaw opens
+    [3, 4, 5, 11, 12, 13].forEach((i) => mv(i, -Math.sign(m.lx[i]) * jaw * 0.012 * H, 0));
     // blink: upper lids slide down to lower lids
-    const lids = [[37, 41], [38, 40], [43, 47], [44, 46]];
-    lids.forEach(([up, lo]) => { P[up] = add(P[up], mul(sub(m.pts[lo], m.pts[up]), e.blink * 0.92)); });
+    [[37, 41], [38, 40], [43, 47], [44, 46]].forEach(([upI, lo]) => { P[upI] = add(P[upI], mul(sub(m.pts[lo], m.pts[upI]), e.blink * 0.92)); });
     // brows
-    for (let i = 17; i <= 26; i++) mv(i, 0, -e.brow * 0.035 * m.faceH - e.blink * 0.006 * m.faceH);
+    for (let i = 17; i <= 26; i++) mv(i, 0, -e.brow * 0.035 * H - e.blink * 0.006 * H);
     return P;
   }
 
@@ -483,7 +579,7 @@
     gl.uniform1f(prog.loc.uTint, TINT ? 0.35 : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, buffers.tex); gl.uniform1i(prog.loc.uImg, 0);
 
-    const P = warp(model, anim);
+    const P = warp(model, window.__tpPose ? Object.assign({}, anim, window.__tpPose) : anim);
     const alpha = track.fade;
 
     // 1) the warped face itself, textured from the snapshot
@@ -496,44 +592,89 @@
     gl.enableVertexAttribArray(prog.aSrc); gl.vertexAttribPointer(prog.aSrc, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.idx);
     gl.drawElements(gl.TRIANGLES, model.tris.length, gl.UNSIGNED_SHORT, 0);
-    // 2) inside of the mouth (painted on top, so it always shows exactly the opening) + upper teeth (only visible when open)
-    if (anim.open > 0.02) {
+    // 2) inside of the mouth, painted on top so it always matches the opening exactly:
+    //    dark cavity, deeper shadow, tongue, then upper (and on wide opens, lower) teeth
+    // how much wider the lips are apart than in the photo itself (0 at rest -> nothing painted)
+    const gap = dot(sub(P[66], P[62]), model.v) - model.gap0;
+    const mouthAlpha = alpha * Math.max(0, Math.min(1, (gap - 0.3) / 2.5));
+    if (mouthAlpha > 0.01) {
+      const C = model.colors;
       const mouth = INNER_MOUTH.map((i) => P[i]);
-      const c = mul(mouth.reduce((s, p) => add(s, p), [0, 0]), 1 / mouth.length);
-      const fan = [c[0], c[1]];
-      mouth.concat([mouth[0]]).forEach((p) => fan.push(p[0], p[1]));
-      drawArrays(fan, fan, 1, model.colors.cavity, alpha, gl.TRIANGLE_FAN);
-      const gap = len(sub(P[66], P[62]));
-      const th = Math.min(gap * 0.32, 0.022 * model.faceH);
-      const upper = [60, 61, 62, 63, 64].map((i) => P[i]);
-      const strip = [];
-      upper.forEach((p, i) => {
-        const shrink = i === 0 || i === 4 ? 0.2 : 1;
-        const q = add(p, mul(model.v, th * shrink));
-        strip.push(p[0], p[1], q[0], q[1]);
-      });
-      drawArrays(strip, strip, 1, model.colors.teeth, alpha, gl.TRIANGLE_STRIP);
+      const mc = mul(mouth.reduce((s2, p) => add(s2, p), [0, 0]), 1 / mouth.length);
+      const fan = (pts, col) => {
+        const c = mul(pts.reduce((s2, p) => add(s2, p), [0, 0]), 1 / pts.length);
+        const arr = [c[0], c[1]];
+        pts.concat([pts[0]]).forEach((p) => arr.push(p[0], p[1]));
+        drawArrays(arr, arr, 1, col, mouthAlpha, gl.TRIANGLE_FAN);
+      };
+      fan(mouth, C.cavity);
+      fan(mouth.map((p) => add(mc, add(mul(sub(p, mc), 0.62), mul(model.v, -gap * 0.08)))), C.deep);
+      if (gap > 3) {
+        // tongue: rests behind the lower teeth, rises a little with the jaw
+        const lower = [64, 65, 66, 67, 60].map((i) => P[i]);
+        const tongue = lower.map((p) => add(mc, add(mul(sub(p, mc), 0.78), mul(model.v, -gap * 0.05))));
+        const top = [0.25, 0.5, 0.75].map((t) => add(add(mul(P[60], 1 - t), mul(P[64], t)), mul(model.v, gap * 0.3)));
+        fan(tongue.concat(top.reverse()), C.tongue);
+      }
+      const teethStrip = (ids, dir, thick, col) => {
+        const strip = [];
+        ids.map((i) => P[i]).forEach((p, k, arr) => {
+          const edge = k === 0 || k === arr.length - 1 ? 0.15 : 1;
+          const q = add(p, mul(model.v, dir * thick * edge));
+          strip.push(p[0], p[1], q[0], q[1]);
+        });
+        drawArrays(strip, strip, 1, col, mouthAlpha, gl.TRIANGLE_STRIP);
+      };
+      teethStrip([60, 61, 62, 63, 64], 1, Math.min(gap * 0.34, 0.024 * model.faceH), C.teeth);
+      if (gap > 0.045 * model.faceH) teethStrip([64, 65, 66, 67, 60], -1, Math.min(gap * 0.16, 0.012 * model.faceH), C.teethLow);
     }
-
   }
 
   // ---------------------------------------------------------------- animation driver
+  // Each letter maps to a mouth shape ("viseme"). We walk through the sentence at speaking
+  // speed and re-sync to the voice every time it reports a new word.
+  const VISEME = {
+    a: { jaw: 0.85, wide: 0.35 }, e: { jaw: 0.5, wide: 0.8 }, i: { jaw: 0.35, wide: 0.9 }, y: { jaw: 0.35, wide: 0.85 },
+    o: { jaw: 0.7, round: 0.75 }, u: { jaw: 0.3, round: 1 }, w: { jaw: 0.25, round: 1 }, q: { jaw: 0.3, round: 0.9 },
+    m: { jaw: 0.05, press: 1 }, b: { jaw: 0.05, press: 1 }, p: { jaw: 0.05, press: 1 },
+    f: { jaw: 0.18, wide: 0.3 }, v: { jaw: 0.18, wide: 0.3 },
+    l: { jaw: 0.35, wide: 0.4 }, t: { jaw: 0.3, wide: 0.45 }, d: { jaw: 0.3, wide: 0.45 }, n: { jaw: 0.3, wide: 0.4 },
+    s: { jaw: 0.15, wide: 0.6 }, z: { jaw: 0.15, wide: 0.6 }, c: { jaw: 0.3, wide: 0.45 }, k: { jaw: 0.35, wide: 0.35 },
+    g: { jaw: 0.35, wide: 0.35 }, j: { jaw: 0.25, round: 0.4 }, r: { jaw: 0.3, round: 0.35 }, h: { jaw: 0.45, wide: 0.3 },
+    x: { jaw: 0.3, wide: 0.5 },
+  };
+  const REST = { jaw: 0, wide: 0, round: 0, press: 0 };
+  const CPS = 13.5; // characters spoken per second at rate ~0.95
+
+  function visemeAt(line, idx) {
+    if (idx < 0 || idx >= line.length) return REST;
+    const ch = line[idx].toLowerCase();
+    if (ch === "t" && line[idx + 1] === "h") return { jaw: 0.25, wide: 0.4 };
+    if (ch === "s" && line[idx + 1] === "h") return { jaw: 0.25, round: 0.6 };
+    if (ch === "c" && line[idx + 1] === "h") return { jaw: 0.25, round: 0.6 };
+    return VISEME[ch] || (/[\s,.;:!?'"\-]/.test(ch) ? REST : { jaw: 0.3, wide: 0.3 });
+  }
+
   function updateAnim(t, dt) {
-    // mouth: syllable-like wobble while speaking, boosted on each spoken word
-    anim.env = Math.max(0, anim.env - dt * 2.6);
-    let targetOpen = 0;
-    if (anim.speaking) {
-      const osc = 0.5 + 0.5 * Math.sin(t * 2 * Math.PI * 4.2 + 1.4 * Math.sin(t * 2 * Math.PI * 1.3));
-      targetOpen = (0.18 + 0.82 * osc) * (0.45 + 0.55 * Math.min(1, anim.env + anim.baseEnv));
+    let target = REST;
+    if (anim.speaking && anim.line) {
+      let idx = anim.cursorChar + (t - anim.cursorTime) * CPS * (anim.rate || 1);
+      if (anim.boundaries) idx = Math.min(idx, anim.wordEnd + 0.5); // wait at the end of a word for the voice
+      const i = Math.floor(idx), f = idx - i;
+      const a = visemeAt(anim.line, i), b = visemeAt(anim.line, i + 1);
+      target = {};
+      for (const k of ["jaw", "wide", "round", "press"]) target[k] = (a[k] || 0) * (1 - f) + (b[k] || 0) * f;
+      target.jaw = target.jaw * (0.85 + 0.15 * Math.sin(t * 17)); // a little natural variation
     }
-    const k = targetOpen > anim.open ? 1 - Math.exp(-dt * 28) : 1 - Math.exp(-dt * 16);
-    anim.open += (targetOpen - anim.open) * k;
-    // smile when not speaking
-    const targetSmile = state === "talking" ? (anim.speaking ? 0.15 : 0.55) : 0;
+    for (const k of ["jaw", "wide", "round", "press"]) {
+      const goal = target[k] || 0, cur = anim[k];
+      const speed = goal > cur ? 30 : 18; // open fast, close a bit slower
+      anim[k] = cur + (goal - cur) * (1 - Math.exp(-dt * speed));
+    }
+    anim.open = anim.jaw;
+    const targetSmile = state === "talking" ? (anim.speaking ? 0.12 : 0.55) : 0;
     anim.smile += (targetSmile - anim.smile) * (1 - Math.exp(-dt * 3));
-    // brows settle back down
     anim.brow = Math.max(0, anim.brow - dt * 0.9);
-    // blinks every few seconds
     if (!anim.nextBlink) anim.nextBlink = t + 1.5;
     if (t > anim.nextBlink && anim.blinkT < 0) { anim.blinkT = 0; anim.nextBlink = t + 2.2 + Math.random() * 3; }
     if (anim.blinkT >= 0) {
@@ -554,8 +695,8 @@
     const parts = sentences(text);
     const token = ++speakToken;
     if (synth) synth.cancel();
-    const voices = synth ? synth.getVoices() : [];
-    const chosen = voices.find((v) => v.name === $("voice").value) || pickDefaultVoice(voices);
+    const plan = voicePlan();
+    model.plan = plan;
     let i = 0;
     const next = () => {
       if (token !== speakToken) return;
@@ -563,31 +704,42 @@
       const line = parts[i++];
       $("caption").hidden = false; $("caption").textContent = line;
       anim.brow = /\?$/.test(line) ? 1 : 0.6;
-      sayLine(line, chosen, token).then(() => setTimeout(next, 180));
+      sayLine(line, plan, token).then(() => setTimeout(next, 160));
     };
     next();
   }
 
+  function startLine(line, rate) {
+    const now = performance.now() / 1000;
+    anim.line = line; anim.cursorChar = 0; anim.cursorTime = now; anim.rate = rate / 0.95;
+    anim.wordEnd = (line.search(/\s/) + 1 || line.length + 1) - 1;
+    anim.speaking = true;
+  }
+
   // speak one sentence; falls back to a silent "mime" if the phone has no voice
-  function sayLine(line, voice, token) {
+  function sayLine(line, plan, token) {
     return new Promise((resolve) => {
-      const words = line.split(/\s+/).length;
-      const est = 600 + words * 380;
-      let done = false, gotBoundary = false, started = false;
+      const est = 400 + (line.length / CPS) * 1000 / (plan.rate / 0.95);
+      let done = false, started = false;
       const finish = () => { if (done) return; done = true; anim.speaking = false; resolve(); };
-      const mime = () => { anim.speaking = true; anim.baseEnv = 0.55; setTimeout(finish, est); };
+      const mime = () => { anim.boundaries = false; startLine(line, plan.rate); setTimeout(finish, est); };
       if (!synth || !window.SpeechSynthesisUtterance) return mime();
       const u = new SpeechSynthesisUtterance(line);
-      if (voice) { u.voice = voice; u.lang = voice.lang; }
-      u.rate = 0.95; u.pitch = 1.0;
-      u.onstart = () => { started = true; anim.speaking = true; anim.baseEnv = 0.45; };
-      u.onboundary = (e) => { if (e.name === "word" || !e.name) { gotBoundary = true; anim.env = 1; anim.baseEnv = 0.15; } };
+      if (plan.voice) { u.voice = plan.voice; u.lang = plan.voice.lang; }
+      u.rate = plan.rate; u.pitch = plan.pitch;
+      anim.boundaries = false;
+      u.onstart = () => { started = true; startLine(line, plan.rate); };
+      u.onboundary = (e) => {
+        if (e.name && e.name !== "word") return;
+        anim.boundaries = true;
+        anim.cursorChar = e.charIndex; anim.cursorTime = performance.now() / 1000;
+        const len = e.charLength || (line.slice(e.charIndex).search(/\s|$/));
+        anim.wordEnd = e.charIndex + Math.max(1, len);
+      };
       u.onend = finish;
       u.onerror = () => { if (!started) mime(); else finish(); };
       synth.speak(u);
-      // if the voice never starts (some phones), mime it so the face still talks
       setTimeout(() => { if (!started && !done && token === speakToken) { synth.cancel(); mime(); } }, 2500);
-      // safety net: never hang
       setTimeout(finish, est * 2.5 + 3000);
     });
   }
@@ -607,6 +759,9 @@
         "tf backend: " + (window.faceapi && faceapi.tf.getBackend ? faceapi.tf.getBackend() : "-"),
         "voices: " + (synth ? synth.getVoices().length : "none"),
         "mesh: " + (model ? model.n + " pts, " + model.tris.length / 3 + " tris" : "-"),
+        "face read: " + (model && model.who ? model.who.gender + " " + Math.round(model.who.prob * 100) + "%, age ~" + Math.round(model.who.age) : "-"),
+        "voice: " + (model && model.plan ? (model.plan.voice ? model.plan.voice.name : "default") + "  pitch " + model.plan.pitch + (model.plan.child ? " (child)" : "") : "-"),
+        "mouth: jaw " + anim.jaw.toFixed(2) + " wide " + anim.wide.toFixed(2) + " round " + anim.round.toFixed(2) + " press " + anim.press.toFixed(2),
         "errors: " + (stats.errors.slice(-3).join(" | ") || "none"),
       ].join("\n");
     }, 1000);

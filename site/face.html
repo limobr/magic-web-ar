@@ -21,12 +21,17 @@
     <div class="card">
       <p class="eyebrow">✨ Magic Pages · Talking Photo</p>
       <h1 style="font-size:1.8rem">Make a photo talk</h1>
-      <p>Point your camera at any photo or drawing of a face. The phone learns the picture, and then the picture talks.</p>
+      <p>Point your camera at any photo or drawing of a face. The phone learns the picture, picks a voice to suit the face, and then the picture talks.</p>
       <label class="field">What should the picture say?
         <textarea id="script" rows="5"></textarea>
       </label>
       <label class="field">Voice
-        <select id="voice"><option value="">Phone's default voice</option></select>
+        <select id="voice">
+          <option value="auto" selected>✨ Auto: match the face</option>
+          <option value="female">Woman's voice</option>
+          <option value="male">Man's voice</option>
+          <option value="child">Child's voice</option>
+        </select>
       </label>
       <button class="btn" id="startBtn" type="button">✨ Start camera</button>
       <a class="btn secondary" href="index.html">← Back</a>
