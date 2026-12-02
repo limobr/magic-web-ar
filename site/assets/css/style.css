@@ -97,3 +97,8 @@ body.ar { background: #000; overflow: hidden; height: 100dvh; }
 video.plain { width: 100%; border-radius: 14px; border: 3px solid var(--ink); background: #000; display: block; }
 #sceneHost { position: fixed; inset: 0; overflow: hidden; }
 .hud button, .hud a { white-space: nowrap; font-size: .95rem; padding: 10px 14px; }
+.help { position: fixed; left: 14px; right: 14px; top: calc(14px + env(safe-area-inset-top)); z-index: 15; font-size: .95rem; padding: 14px 18px; }
+.help[hidden] { display: none; }
+.help ul { margin: 6px 0; padding-left: 1.2em; }
+.help .btn { min-height: 40px; margin-top: 6px; }
+#diag { position: fixed; left: 6px; right: 6px; top: 6px; z-index: 30; margin: 0; padding: 8px; font: 11px/1.35 ui-monospace, monospace; color: #0f0; background: rgba(0,0,0,.75); border-radius: 8px; white-space: pre-wrap; word-break: break-all; pointer-events: none; }

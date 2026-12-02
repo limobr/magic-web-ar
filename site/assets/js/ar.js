@@ -6,7 +6,37 @@
   $("page").textContent = "✨ " + story.page;
   $("watchLink").href = $("watchLink2").href = "watch.html?story=" + encodeURIComponent(story.id);
 
-  let video, tracking = false;
+  let video, tracking = false, everFound = false;
+
+  // ---------- diagnostics (open ar.html?story=moss&debug=1) ----------
+  const DEBUG = new URLSearchParams(location.search).has("debug");
+  const diag = { stage: "waiting for Start", frames: 0, fps: 0, found: 0, errors: [] };
+  window.addEventListener("error", (e) => diag.errors.push(String(e.message || e)));
+  window.addEventListener("unhandledrejection", (e) => diag.errors.push("promise: " + String(e.reason && (e.reason.message || e.reason))));
+  if (DEBUG) {
+    const panel = document.createElement("pre");
+    panel.id = "diag";
+    document.body.appendChild(panel);
+    let last = 0;
+    setInterval(() => {
+      diag.fps = diag.frames - last; last = diag.frames;
+      const sys = document.querySelector("a-scene")?.systems?.["mindar-image-system"];
+      const cam = sys && sys.video;
+      let gl = "";
+      try { const c = document.createElement("canvas").getContext("webgl"); const ext = c && c.getExtension("WEBGL_debug_renderer_info"); gl = c ? (ext ? c.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "webgl ok") : "NO WEBGL"; } catch (e) { gl = "err " + e.message; }
+      panel.textContent = [
+        "stage:   " + diag.stage,
+        "camera:  " + (cam ? cam.videoWidth + "x" + cam.videoHeight : "-"),
+        "frames/s analysed: " + diag.fps + "  (total " + diag.frames + ")",
+        "page found: " + (tracking ? "YES (now)" : "no") + "  times found: " + diag.found,
+        "video:   " + (video ? "state " + video.readyState + (video.paused ? " paused" : " playing") + " t=" + video.currentTime.toFixed(1) + (video.error ? " ERR " + video.error.code : "") : "-"),
+        "screen:  " + innerWidth + "x" + innerHeight + " dpr " + devicePixelRatio,
+        "gpu:     " + gl,
+        "browser: " + navigator.userAgent,
+        "errors:  " + (diag.errors.slice(-4).join(" | ") || "none"),
+      ].join("\n");
+    }, 1000);
+  }
 
   function show(id) {
     ["start", "loading", "error"].forEach((o) => ($(o).hidden = o !== id));
@@ -33,7 +63,8 @@
     video.setAttribute("webkit-playsinline", "");
     video.preload = "auto";
     video.crossOrigin = "anonymous";
-    video.style.display = "none";
+    // Keep it "visible" but off-screen: iPhones won't update a display:none video as a texture.
+    video.style.cssText = "position:fixed;left:-10px;top:-10px;width:2px;height:2px;opacity:0.01;pointer-events:none";
     document.body.appendChild(video);
     const unlock = video.play();
     if (unlock && unlock.then) unlock.then(() => { if (!tracking) video.pause(); video.currentTime = 0; }).catch(() => {});
@@ -56,21 +87,32 @@
       </a-scene>`;
 
     const scene = document.querySelector("a-scene");
+    diag.stage = "loading AR engine + page file";
     scene.addEventListener("arReady", () => {
       $("loading").hidden = true;
       $("hud").hidden = false;
+      diag.stage = "scanning";
+      const sys = scene.systems["mindar-image-system"];
+      const c = sys && sys.controller;
+      if (c && c.onUpdate) {
+        const orig = c.onUpdate;
+        c.onUpdate = (d) => { if (d.type === "processDone") diag.frames++; orig(d); };
+      }
+      // Gentle help if the page hasn't been found after a while
+      setTimeout(() => { if (!everFound) $("help").hidden = false; }, 12000);
     });
-    scene.addEventListener("arError", () =>
+    scene.addEventListener("arError", () => (diag.stage = "camera error") &&
       fail("Please allow camera access for this site in your browser settings, then try again."));
 
     const target = $("target");
     target.addEventListener("targetFound", () => {
-      tracking = true;
+      tracking = true; everFound = true; diag.found++; diag.stage = "page found";
+      $("help").hidden = true;
       if (video.ended || video.currentTime >= (video.duration || 99) - 0.2) video.currentTime = 0;
       video.play().catch(() => {});
     });
     target.addEventListener("targetLost", () => {
-      tracking = false;
+      tracking = false; diag.stage = "page lost, scanning";
       video.pause();
     });
   }

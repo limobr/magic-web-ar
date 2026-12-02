@@ -17,7 +17,7 @@ try:
         pg.on("console", lambda m: m.type == "error" and errors.append(m.text))
         pg.goto("http://localhost:8766/index.html"); pg.screenshot(path=f"{shots}/1-landing.png", full_page=True)
         pg.goto("http://localhost:8766/watch.html?story=moss"); time.sleep(1); pg.screenshot(path=f"{shots}/2-watch.png")
-        pg.goto("http://localhost:8766/ar.html?story=moss"); pg.screenshot(path=f"{shots}/3-start.png")
+        pg.goto("http://localhost:8766/ar.html?story=moss&debug=1"); pg.screenshot(path=f"{shots}/3-start.png")
         pg.click("#startBtn")
         t0 = time.time(); found = False
         while time.time() - t0 < 90:
