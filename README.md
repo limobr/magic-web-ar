@@ -1,0 +1,36 @@
+# Magic Pages demo: Moss and the Rumbly Storm
+
+A working WebAR demo. Point a phone at the storybook page, and the illustration comes alive: Moss the hedgehog talks and leads a breathing exercise. It runs in the browser with no app, using MindAR + A-Frame (both MIT-licensed and free).
+
+## Try it in 5 minutes
+
+1. **Deploy the `site/` folder** (the camera needs HTTPS, so opening the files directly won't work):
+   - **Netlify Drop (easiest):** go to app.netlify.com/drop and drag the `site` folder onto the page. You get an `https://…netlify.app` link straight away.
+   - Or **Cloudflare Pages**: Create project → Direct upload → upload the `site` folder.
+2. **Show the target page:** print `site/stories/moss/page-7-print.pdf`, or open `page-7-print.png` on a laptop screen.
+3. **On your phone,** open the link → *Bring the page to life* → *Start* → allow the camera → point it at the page.
+
+To test on your own computer: run `python3 -m http.server -d site 8000` and open `http://localhost:8000`. Localhost counts as secure, so the webcam works.
+
+## Folders
+
+- `site/`: the website to deploy (see `ROADMAP.md` → Project structure)
+- `story/STORY.md`: the demo story and the magic page script
+- `tools/`: how the demo assets were made
+  - `scene.py` / `render.py`: draw the page and render the animated video (Python + Pillow + ffmpeg)
+  - `compile.py` + `compile.html`: compile the target image into `target.mind` in headless Chrome (or use MindAR's online compiler)
+  - `e2e.py`: automated test that feeds a fake camera showing the page and checks that the video starts playing
+- `ROADMAP.md`: the step-by-step plan for the real Everkind project
+
+## Adding a new magic page
+
+1. Compile the page image into `target.mind` with the MindAR image compiler.
+2. Put `target.mind`, the video (MP4), a poster (JPG) and a printable copy in `site/stories/<id>/`.
+3. Add an entry to `site/assets/js/stories.js`, including the image's aspect ratio (width ÷ height).
+4. Link to `ar.html?story=<id>`.
+
+## Notes
+
+- Libraries are self-hosted in `site/assets/vendor/` (licences in `THIRD-PARTY-LICENSES.txt`). The site makes **no third-party requests**: no Google Fonts, no CDNs, no analytics.
+- Everything runs on the phone. No camera images leave the device.
+- The demo uses speech bubbles and chimes in place of recorded voices.

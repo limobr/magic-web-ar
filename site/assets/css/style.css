@@ -1,0 +1,99 @@
+/* Storybook styling. System fonts only: no third-party requests on these pages. */
+:root {
+  --ink: #3a2820;
+  --cream: #fcf4e2;
+  --paper: #f7ecd4;
+  --rose: #c48c6e;
+  --leaf: #4e8c5a;
+  --sky: #96c8eb;
+  --lav: #8e7ad6;
+  --radius: 22px;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: var(--serif);
+  color: var(--ink);
+  background: var(--cream)
+    radial-gradient(circle at 12px 12px, rgba(196, 140, 110, .35) 3px, transparent 4px) 0 0 / 32px 32px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--leaf); }
+.wrap { max-width: 720px; margin: 0 auto; padding: 24px 20px 48px; }
+.card {
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: 0 6px 0 rgba(58, 40, 32, .15);
+}
+.eyebrow { font-family: var(--round); letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; color: var(--rose); margin: 0 0 6px; font-weight: 700; }
+h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1; margin: 0 0 10px; }
+h2 { font-size: 1.3rem; margin: 28px 0 8px; }
+.lead { font-size: 1.15rem; margin: 0 0 18px; }
+.cover { display: block; width: 100%; max-width: 360px; margin: 18px auto; border-radius: 12px; border: 3px solid var(--ink); }
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 60px; padding: 14px 22px; margin: 12px 0 0;
+  font-family: var(--round); font-size: 1.2rem; font-weight: 800;
+  border: 3px solid var(--ink); border-radius: 999px;
+  background: #ffd35a; color: var(--ink); text-decoration: none; cursor: pointer;
+  box-shadow: 0 5px 0 var(--ink);
+  transition: transform .08s ease, box-shadow .08s ease;
+}
+.btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.btn.secondary { background: #fff; font-size: 1.05rem; min-height: 52px; }
+.btn:focus-visible { outline: 4px solid var(--lav); outline-offset: 3px; }
+.steps { padding-left: 1.2em; margin: 8px 0; }
+.steps li { margin: 6px 0; }
+.note {
+  font-size: .95rem; background: #fff; border: 2px dashed var(--rose);
+  border-radius: 16px; padding: 14px 16px; margin-top: 22px;
+}
+.note strong { font-family: var(--round); }
+footer { text-align: center; font-size: .85rem; margin-top: 26px; opacity: .8; }
+
+/* ---------- AR viewer ---------- */
+body.ar { background: #000; overflow: hidden; height: 100dvh; }
+.overlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: var(--cream);
+}
+.overlay .card { max-width: 440px; width: 100%; text-align: center; }
+.overlay[hidden] { display: none; }
+.hud {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; gap: 10px; justify-content: center; padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.hud button, .hud a {
+  pointer-events: auto; font-family: var(--round); font-weight: 800; font-size: 1rem;
+  min-height: 48px; padding: 10px 18px; border-radius: 999px; border: 3px solid var(--ink);
+  background: #fff; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center;
+}
+.scanning {
+  position: fixed; inset: 0; z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+}
+.scanning.hidden { display: none !important; }
+.frame {
+  width: min(68vw, 330px); aspect-ratio: 3 / 4; border-radius: 22px;
+  border: 4px dashed rgba(255, 255, 255, .9);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .25);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.hint {
+  font-family: var(--round); font-weight: 800; color: var(--ink); background: #fff;
+  border: 3px solid var(--ink); border-radius: 999px; padding: 10px 18px; text-align: center; max-width: 86vw;
+}
+@keyframes breathe { 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .frame { animation: none; } }
+.spinner { width: 44px; height: 44px; border-radius: 50%; border: 5px solid var(--paper); border-top-color: var(--leaf); animation: spin 1s linear infinite; margin: 10px auto; }
+@keyframes spin { to { transform: rotate(360deg); } }
+video.plain { width: 100%; border-radius: 14px; border: 3px solid var(--ink); background: #000; display: block; }
+#sceneHost { position: fixed; inset: 0; overflow: hidden; }
+.hud button, .hud a { white-space: nowrap; font-size: .95rem; padding: 10px 14px; }

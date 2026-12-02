@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Watch the magic page</title>
+  <meta name="theme-color" content="#fcf4e2">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/stories.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <div class="card">
+      <p class="eyebrow" id="page">Magic Pages</p>
+      <h1 id="title">Watch the magic page</h1>
+      <p class="lead">No camera needed. Press play and breathe along with Moss.</p>
+      <video class="plain" id="vid" controls playsinline preload="metadata"></video>
+      <a class="btn secondary" href="index.html">← Back</a>
+    </div>
+  </main>
+  <script>
+    const s = getStory();
+    document.title = s.title + " | Watch";
+    document.getElementById("title").textContent = s.title;
+    document.getElementById("page").textContent = "✨ " + s.page;
+    const v = document.getElementById("vid");
+    v.poster = s.poster;
+    v.src = s.video;
+  </script>
+</body>
+</html>

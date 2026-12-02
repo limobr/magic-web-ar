@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Magic Page</title>
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/stories.js"></script>
+  <script src="assets/vendor/aframe-v1.5.0.min.js"></script>
+  <script src="assets/vendor/mindar-image-aframe.prod.js"></script>
+</head>
+<body class="ar">
+  <!-- 1. Grown-up taps Start: this unlocks the camera and the video's sound -->
+  <div class="overlay" id="start">
+    <div class="card">
+      <p class="eyebrow" id="page">Magic Page</p>
+      <h1 id="title" style="font-size:1.8rem">Magic Page</h1>
+      <p>Open the book to the right page, then tap Start and allow the camera.</p>
+      <button class="btn" id="startBtn">✨ Start</button>
+      <a class="btn secondary" id="watchLink" href="watch.html">▶ Just watch instead</a>
+      <p style="font-size:.85rem;margin-top:16px">The camera is used only to find the page, on this phone. Nothing is recorded or uploaded.</p>
+    </div>
+  </div>
+
+  <!-- 2. Loading -->
+  <div class="overlay" id="loading" hidden>
+    <div class="card"><div class="spinner"></div><p>Waking up the story…</p></div>
+  </div>
+
+  <!-- 3. Camera problem -->
+  <div class="overlay" id="error" hidden>
+    <div class="card">
+      <h1 style="font-size:1.6rem">The camera didn't start</h1>
+      <p id="errMsg">Please allow camera access in your browser settings, then try again.</p>
+      <button class="btn" onclick="location.reload()">Try again</button>
+      <a class="btn secondary" id="watchLink2" href="watch.html">▶ Just watch the video</a>
+    </div>
+  </div>
+
+  <!-- Scanning guide, shown until the page is found -->
+  <div class="scanning hidden" id="scanning">
+    <div class="frame"></div>
+    <div class="hint">Fit the whole picture inside the frame</div>
+  </div>
+
+  <div class="hud" id="hud" hidden>
+    <a href="index.html">✕ Close</a>
+    <button id="muteBtn" type="button">🔊 Sound on</button>
+    <button id="replayBtn" type="button">↺ Replay</button>
+  </div>
+
+  <div id="sceneHost"></div>
+  <script src="assets/js/ar.js"></script>
+</body>
+</html>

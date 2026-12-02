@@ -1,0 +1,15 @@
+<!doctype html><html><body>
+<script type="module">
+import { Compiler } from './mindar-image.prod.js';
+window.done = false;
+const img = new Image();
+img.src = 'target.png';
+await img.decode();
+const c = new Compiler();
+await c.compileImageTargets([img], p => { window.progress = p; });
+const buf = await c.exportData();
+const bytes = new Uint8Array(buf);
+let s=''; for (let i=0;i<bytes.length;i++) s+=String.fromCharCode(bytes[i]);
+window.result = btoa(s);
+window.done = true;
+</script></body></html>
